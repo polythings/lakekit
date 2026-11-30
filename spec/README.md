@@ -1,6 +1,6 @@
 # Specs
 
-lakekit's design, laid out like Timelake's and lakeglass's. Start here, people and agents alike.
+lakekit's design, laid out like Timelake's and frost's. Start here, people and agents alike.
 
 - **Specs** (`NNNN-name.md`): one feature each, with the same template ([TEMPLATE.md](TEMPLATE.md)). A spec says what
   the feature does and why, what is still open (as GitHub issues), how far it is built, and the releases that changed
@@ -43,5 +43,5 @@ lakekit's design, laid out like Timelake's and lakeglass's. Start here, people a
 
 | Milestone | Status |
 |---|---|
-| [0.1: Iceberg for Timelake and lakeglass](milestones/v0-1.md) | In progress |
+| [0.1: Iceberg for Timelake and frost](milestones/v0-1.md) | In progress |
 | [0.2: Any table format, any file format](milestones/v0-2.md) | Planned |

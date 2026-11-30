@@ -16,7 +16,7 @@ issues: [13, 16, 17]
 
 `lakekit-table` is one view of a table whatever its format: its schema, properties and snapshots, its live data
 files with their statistics, and a commit that adds and removes files. Applications that don't care which format a
-table is (Timelake's engine, lakeglass's explorer and engine) are written against it once. The format crates stay as
+table is (Timelake's engine, frost's explorer and engine) are written against it once. The format crates stay as
 they are (spec 2, D5); this view sits above them, with a feature per format, Iceberg first.
 
 ## Design
@@ -91,4 +91,4 @@ DataFusion), so the view needs `Send` futures where the store's are. That waits 
 
 ## History
 
-- 2026-10-21: proposed, so that Timelake's engine works on more than one table format and lakeglass shares the code.
+- 2026-10-21: proposed, so that Timelake's engine works on more than one table format and frost shares the code.

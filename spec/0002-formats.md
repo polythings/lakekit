@@ -16,7 +16,7 @@ issues: [6, 11]
 
 Each table format is its own crate, `lakekit-<format>`, depending on `lakekit-core` and nothing of another format's.
 The `lakekit` crate re-exports them behind a feature each. Iceberg is first (spec 3), because Timelake writes it and
-lakeglass reads it; the formats lakeglass explores come next.
+frost reads it; the formats frost explores come next.
 
 ## Design
 
@@ -24,13 +24,13 @@ lakeglass reads it; the formats lakeglass explores come next.
   format names (`iceberg`) and their parts (`iceberg-write`, `iceberg-arrow`, `iceberg-parquet-stats`).
 - **Formats as they are.** A format crate exposes its format's own model (Iceberg's snapshots and manifests, Delta's
   log, Hudi's timeline) without a shared abstraction that would hide the differences. A common view, where an
-  application needs one (lakeglass's table explorer), is built on top of the format crates, not inside them.
+  application needs one (frost's table explorer), is built on top of the format crates, not inside them.
 - **Reading first.** A format crate reads every version of its format that is in use, and writes what an application
   needs, starting with the version most readers support.
 - **Interop is tested** against the format's reference implementation: it reads what we write, and we read what it
   writes, offline.
 - **Building for WebAssembly:** every crate builds for `wasm32-unknown-unknown` and is checked for `wasm32-wasip2`.
-- **Next formats,** in the order lakeglass needs them: Delta Lake, then Apache Hudi, Apache Paimon, Lance, and
+- **Next formats,** in the order frost needs them: Delta Lake, then Apache Hudi, Apache Paimon, Lance, and
   DuckLake. Each is proposed as its own spec before it is built.
 - **Engines** get adapters the same way, a crate each, if they are built: a DataFusion table provider per format is
   an open question ([#11](https://github.com/polythings/lakekit/issues/11)).

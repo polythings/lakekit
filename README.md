@@ -6,7 +6,7 @@ time, and a `Random` for random numbers ([loko](https://github.com/polythings/lo
 supplies them, so the same crate runs in a browser, a
 Cloudflare Worker, a CLI, or a server.
 
-lakekit is what [Timelake](https://github.com/polythings/timelake) and [lakeglass](https://github.com/polythings/lakeglass)
+lakekit is what [Timelake](https://github.com/polythings/timelake) and [frost](https://github.com/polythings/frost)
 share. The official Rust crates for these formats build on tokio and HTTP clients, which don't compile to
 `wasm32-unknown-unknown`.
 

@@ -19,7 +19,7 @@ native application doesn't write its own. They are [loko](https://github.com/pol
 is loko's service; `lakekit` re-exports `loko-object-store` (feature `object-store`). Each adapter is a crate of its
 own; the `Store` trait stays the boundary,
 because some stores aren't these libraries (a Cloudflare R2 binding reached from JavaScript) and applications wrap
-their store (lakeglass counts every request).
+their store (frost counts every request).
 
 ## Design
 

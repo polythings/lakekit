@@ -15,7 +15,7 @@ issues: [1, 2, 3, 4, 5]
 ## Summary
 
 `lakekit-iceberg` reads Iceberg tables of format versions 1 to 3 and writes format v2 tables, without I/O of its own
-(spec 1). Timelake's WASM reader and writer use it, and lakeglass's table explorer will. It started as Timelake's
+(spec 1). Timelake's WASM reader and writer use it, and frost's table explorer will. It started as Timelake's
 shared writer, made general.
 
 ## Design
@@ -78,7 +78,7 @@ files, and catalogs (REST). Each has an issue.
 - [#2](https://github.com/polythings/lakekit/issues/2) Plan files and row groups from filters
 - [#3](https://github.com/polythings/lakekit/issues/3) Write uuid, fixed and decimal partition values
 - [#4](https://github.com/polythings/lakekit/issues/4) Write format v3 tables
-- [#5](https://github.com/polythings/lakekit/issues/5) Iceberg REST catalogs: here or in lakeglass?
+- [#5](https://github.com/polythings/lakekit/issues/5) Iceberg REST catalogs: here or in frost?
 
 ## History
 

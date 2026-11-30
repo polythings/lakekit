@@ -2,7 +2,7 @@
 
 lakekit: table formats (Apache Iceberg first) read and written in Rust without I/O of their own, for WebAssembly and
 native targets. One crate per format (`crates/lakekit-<format>`) on a shared I/O boundary (`crates/lakekit-core`).
-Timelake and lakeglass use it.
+Timelake and frost use it.
 
 ## Before changing code
 

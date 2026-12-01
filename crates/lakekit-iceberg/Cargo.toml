@@ -32,8 +32,12 @@ parquet = { workspace = true, optional = true }
 iceberg.workspace = true
 tokio.workspace = true
 parquet = { workspace = true, features = ["arrow"] }
-arrow-array = "58"
+arrow-array = "59.3"
 arrow-schema.workspace = true
+# iceberg-rust 0.10 is on Arrow 58, so the batches its Parquet writer takes come from these.
+ice-arrow-array = { package = "arrow-array", version = "58.4" }
+ice-arrow-schema = { package = "arrow-schema", version = "58.4" }
+ice-parquet = { package = "parquet", version = "58.4", default-features = false }
 bytes = "1"
 futures = "0.3"
 lakekit-core = { workspace = true, features = ["tokio", "getrandom"] }

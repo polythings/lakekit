@@ -2,15 +2,15 @@
 number: 3
 title: Apache Iceberg
 status: in-progress
-updated: 2026-10-20
-versions: [0.1.0]
+updated: 2026-12-01
+versions: [0.1.0, 0.1.1]
 related: [1, 2]
 issues: [1, 2, 3, 4, 5]
 ---
 
 # 3. Apache Iceberg
 
-**In progress** · updated 2026-10-20 · versions 0.1.0 · milestone: [0.1](milestones/v0-1.md)
+**In progress** · updated 2026-12-01 · versions 0.1.0, 0.1.1 · milestone: [0.1](milestones/v0-1.md)
 
 ## Summary
 
@@ -35,8 +35,9 @@ shared writer, made general.
   properties. Format versions above 3 are refused.
 - **Manifest lists and manifests,** format v1 to v3: data and delete files (position, equality, and v3 deletion
   vectors' `referenced_data_file`, `content_offset`, and `content_size_in_bytes`), column statistics, and partition
-  values typed from the manifest header's schema and spec. Entries inherit snapshot ids and sequence numbers from
-  their manifest, as the spec says. Format v1's `*_data_files_count` names are read.
+  values typed from the manifest header's schema and spec. Entries inherit snapshot ids from their manifest, and
+  sequence numbers only when the manifest's snapshot added them; an existing or deleted entry without its own reads
+  as 0, as in iceberg-rust and Java (`inherit_sequence`). Format v1's `*_data_files_count` names are read.
 - **Tables** (`Table`): the newest `v<N>.metadata.json` by listing, or `version-hint.text` where nothing is listed;
   any metadata file a catalog names (`from_metadata_file`); manifests and live files.
 - **Writing (feature `write`):** format v2 data manifests and manifest lists in the layout iceberg-rust writes, and
@@ -52,14 +53,16 @@ shared writer, made general.
 - **Options and hooks:** `CommitOptions` (`max_attempts` 10, `backoff_ms` 5–50 times the attempt, `merge_manifests_at`
   8, `write_version_hint` on) and `CommitHooks` (`reload`, `skip` for idempotent retries, `extra` for files and
   summary properties of the application's own). Timelake's last-value index, batch ids, and head use them.
-- **Arrow (feature `arrow`):** the schema as an Arrow schema with field ids under `PARQUET:field_id`.
+- **Arrow (feature `arrow`):** the schema as an Arrow schema with field ids under `PARQUET:field_id`. Arrow and
+  Parquet follow the major Timelake's engine uses (59 since 0.1.1).
 - **Statistics (feature `parquet-stats`):** a data file's counts, bounds, and split offsets from its Parquet footer, as
   iceberg-rust's writer records them; decimals become Iceberg's shortest big-endian bytes however Parquet stores them.
   A bound or null count is recorded only when every row group gives it exactly (a row group of nulls only needs no
   bounds): readers take them as covering the whole file, and a partial one would let them skip matching rows.
 - **Interop tests:** iceberg-rust creates a table and appends; lakekit reads it and commits; iceberg-rust reads that
   version, parses lakekit's manifests, and appends on top; lakekit reads all of it. lakekit's statistics of
-  iceberg-rust's Parquet file equal what iceberg-rust recorded.
+  iceberg-rust's Parquet file equal what iceberg-rust recorded. While iceberg-rust is on an older Arrow (0.10 is on
+  58), each side builds its batches with its own arrow-rs and only files pass between them.
 
 **Not yet:** applying partition transforms to values, planning files from filters, writing format v3, writing delete
 files, and catalogs (REST). Each has an issue.
@@ -85,3 +88,5 @@ files, and catalogs (REST). Each has an issue.
 - 2026-10-20: built from Timelake's shared writer (`timelake-format`), made general: any partition spec, format v1 to
   v3 reads, delete files, hooks, and options.
 - 2026-10-22: released in 0.1.0.
+- 2026-12-01: 0.1.1 moves to Arrow and Parquet 59, and only added entries inherit their manifest's sequence
+  numbers.

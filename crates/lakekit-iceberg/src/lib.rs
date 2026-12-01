@@ -39,7 +39,8 @@ pub use commit::{Change, CommitHooks, CommitInfo, CommitOptions, Extra, NoHooks,
 pub use datum::{Datum, from_be, minimal_be};
 pub use lakekit_core::{Error, Result};
 pub use manifest::{
-    Content, DataFile, Entry, FieldSummary, ManifestContent, ManifestFile, Status, read_manifest, read_manifest_list,
+    Content, DataFile, Entry, FieldSummary, ManifestContent, ManifestFile, Status, inherit_sequence, read_manifest,
+    read_manifest_list,
 };
 pub use metadata::{Metadata, Snapshot};
 pub use partition::{PartitionField, PartitionFieldType, PartitionSpec, Transform};

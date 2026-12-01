@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lakekit-core", "crates/lakekit-iceberg", "crates/lakekit"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -12,24 +12,23 @@ keywords = ["lakehouse", "iceberg", "wasm", "table-format"]
 categories = ["database-implementations", "wasm"]
 
 [workspace.dependencies]
-lakekit-core = { path = "crates/lakekit-core", version = "0.1.0" }
-lakekit-iceberg = { path = "crates/lakekit-iceberg", version = "0.1.0", default-features = false }
-# loko provides the Store, Clock, and Random services. From git until loko 0.2.0 is on crates.io
-# (polythings/loko#1); publishing uses the version.
-loko-store = { git = "https://github.com/polythings/loko", rev = "0c425d3bf65cdedbadd628843fe68d3e9ddc419b", version = "0.2.0" }
-loko-clock = { git = "https://github.com/polythings/loko", rev = "0c425d3bf65cdedbadd628843fe68d3e9ddc419b", version = "0.2.0" }
-loko-random = { git = "https://github.com/polythings/loko", rev = "0c425d3bf65cdedbadd628843fe68d3e9ddc419b", version = "0.2.0" }
-loko-object-store = { git = "https://github.com/polythings/loko", rev = "0c425d3bf65cdedbadd628843fe68d3e9ddc419b", version = "0.2.0" }
+lakekit-core = { path = "crates/lakekit-core", version = "0.1.1" }
+lakekit-iceberg = { path = "crates/lakekit-iceberg", version = "0.1.1", default-features = false }
+# loko provides the Store, Clock, and Random services.
+loko-store = "0.2.0"
+loko-clock = "0.2.0"
+loko-random = "0.2.0"
+loko-object-store = "0.2.0"
 object_store = { version = "0.14", default-features = false }
 url = "2"
 thiserror = "2"
 serde_json = "1"
 apache-avro = { version = "0.22", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-# Arrow and Parquet stay on the major that iceberg-rust's newest release (0.10.1) uses, so applications using both
-# (Timelake's engine) and the interop tests build one copy of each.
-arrow-schema = "58"
-parquet = { version = "58", default-features = false }
+# Arrow and Parquet follow the major Timelake's engine uses (59). iceberg-rust's newest release is still on 58, so
+# the interop tests build both; they pass only files between the two.
+arrow-schema = "59.3"
+parquet = { version = "59.3", default-features = false }
 iceberg = "=0.10.1"
 tokio = { version = "1", features = ["macros", "rt"] }
 

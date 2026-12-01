@@ -326,6 +326,14 @@ fn partition_datum(v: &Value, ty: Option<&PrimitiveType>) -> Result<Option<Datum
     }))
 }
 
+/// An entry's data or file sequence number: the one it records, or, when it records none and the
+/// manifest's snapshot added it, the manifest's (Iceberg's sequence number inheritance). Existing
+/// and deleted entries must record theirs; one that doesn't reads as 0, the oldest data, as in
+/// iceberg-rust and Java. Format v1 manifests record none, and their list gives 0.
+pub fn inherit_sequence(status: Status, recorded: Option<i64>, manifest_sequence: i64) -> i64 {
+    recorded.unwrap_or(if status == Status::Added { manifest_sequence } else { 0 })
+}
+
 /// The entries of `manifest` (format v1 to v3), with the snapshot ids and sequence numbers they
 /// inherit from it filled in.
 pub fn read_manifest(manifest: &ManifestFile, bytes: &[u8]) -> Result<Vec<Entry>> {
@@ -379,9 +387,7 @@ pub fn read_manifest(manifest: &ManifestFile, bytes: &[u8]) -> Result<Vec<Entry>
                 content_offset: long(field(df, "content_offset")),
                 content_size: long(field(df, "content_size_in_bytes")),
             };
-            // Entries without sequence numbers inherit the manifest's (Iceberg's rule; format v1
-            // manifests have none and the list gives 0).
-            let inherit = |v: Option<i64>| v.unwrap_or(manifest.sequence_number);
+            let inherit = |v: Option<i64>| inherit_sequence(status, v, manifest.sequence_number);
             Ok(Entry {
                 status,
                 snapshot_id: long(field(r, "snapshot_id")).unwrap_or(manifest.added_snapshot_id),
@@ -906,6 +912,47 @@ mod tests {
         assert_eq!((read[1].sequence_number, read[1].snapshot_id, read[1].status), (2, 3, Status::Existing));
         assert_eq!(read[0].file, entries[0].file);
         assert_eq!(read[1].file, entries[1].file);
+    }
+
+    #[test]
+    fn only_added_entries_inherit_sequence_numbers() {
+        let types = vec![PartitionFieldType { field_id: 1000, name: "d".into(), ty: PrimitiveType::Date }];
+        let ctx = ManifestContext {
+            schema_json: "{}",
+            schema_id: 0,
+            spec_fields_json: "[]",
+            spec_id: 0,
+            partition_type: &types,
+        };
+        let entry = |status, path: &str, sequence_number| ManifestWrite {
+            status,
+            snapshot_id: Some(7),
+            sequence_number,
+            file_sequence_number: sequence_number,
+            file: Arc::new(DataFile {
+                path: path.into(),
+                partition: vec![Some(Datum::Date(1))],
+                ..DataFile::default()
+            }),
+        };
+        let entries = [
+            entry(Status::Added, "added", None),
+            entry(Status::Existing, "existing", None),
+            entry(Status::Deleted, "deleted", None),
+            entry(Status::Existing, "recorded", Some(3)),
+        ];
+        let bytes = write_manifest(&ctx, &entries).unwrap();
+        let mut mf = manifest_file("m.avro", &bytes, 0, 7, &entries, &types);
+        mf.sequence_number = 5;
+        let read: Vec<(Status, i64, i64)> = read_manifest(&mf, &bytes)
+            .unwrap()
+            .iter()
+            .map(|e| (e.status, e.sequence_number, e.file_sequence_number))
+            .collect();
+        assert_eq!(
+            read,
+            [(Status::Added, 5, 5), (Status::Existing, 0, 0), (Status::Deleted, 0, 0), (Status::Existing, 3, 3)]
+        );
     }
 
     #[test]

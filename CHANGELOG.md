@@ -5,6 +5,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.1 (2026-12-01)
+
+### Changed
+
+- `lakekit-iceberg` features `arrow` and `parquet-stats` use Arrow and Parquet 59 (were 58), the major Timelake's
+  engine uses. The interop tests still check against iceberg-rust 0.10.1, which is on 58.
+- loko's crates come from crates.io (0.2.0) instead of a git revision.
+
+### Fixed
+
+- `read_manifest`: only entries the manifest's snapshot added inherit its sequence numbers. An existing or deleted
+  entry without its own now reads as 0, as in iceberg-rust and Java, instead of the manifest's. Iceberg writers record
+  them on such entries, so this only changes manifests that leave them out. `inherit_sequence` is public.
+
 ## 0.1.0 (2026-10-22)
 
 ### Added

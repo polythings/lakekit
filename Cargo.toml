@@ -29,7 +29,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 # the interop tests build both; they pass only files between the two.
 arrow-schema = "59.3"
 parquet = { version = "59.3", default-features = false }
-iceberg = "=0.10.1"
+iceberg = "=0.11.0"
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [workspace.lints.rust]

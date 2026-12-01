@@ -66,8 +66,8 @@ cargo test --workspace --all-features        # unit, doc, and interop tests
 ## Dependencies
 
 Keep dependencies on their newest versions; check the latest release when adding one. Arrow and Parquet follow the
-major version iceberg-rust's newest release uses (the interop tests build both). Actions are pinned to a commit with
-the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`).
+major version Timelake's engine uses; the interop tests build iceberg-rust with its own major. Actions are pinned to a
+commit with the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`).
 
 ## Commits
 
@@ -80,6 +80,19 @@ the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`).
 [CHANGELOG.md](CHANGELOG.md) is for users, not a list of commits. Anything a user can notice gets one line under
 `## Unreleased`, in `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`, in the same commit as the
 change.
+
+## Releases
+
+[.github/workflows/publish.yml](.github/workflows/publish.yml) publishes every crate in the workspace to crates.io and
+creates the GitHub release. To release:
+
+1. Set `version` in `[workspace.package]` and the crates' versions of each other in `Cargo.toml`, and move
+   `CHANGELOG.md`'s `Unreleased` notes under `## X.Y.Z (date)`. Merge that to `main` and wait for CI.
+2. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The workflow checks that the tag matches the version and that CI passed on the tagged commit, then publishes the
+crates crates.io doesn't have yet, in dependency order, through trusted publishing (no token is stored anywhere). The
+release notes are the version's CHANGELOG section. A run that failed partway can be re-run.
 
 ## License
 

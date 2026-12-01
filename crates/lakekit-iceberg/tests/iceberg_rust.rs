@@ -1,7 +1,8 @@
 //! lakekit-iceberg and iceberg-rust read each other's tables: a table iceberg-rust creates and
 //! appends to, lakekit reads and commits to; iceberg-rust reads lakekit's commit and appends on top
 //! of it; and lakekit computes the statistics iceberg-rust's Parquet writer records. Everything
-//! runs in memory.
+//! runs in memory. iceberg-rust 0.10 is on Arrow 58 and lakekit on 59, so each side builds its
+//! batches with its own arrow-rs; only files pass between them.
 #![cfg(all(feature = "write", feature = "arrow", feature = "parquet-stats"))]
 #![expect(clippy::unwrap_used, reason = "test code")]
 
@@ -9,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::{Future, ready};
 use std::sync::Arc;
 
-use arrow_array::{Float64Array, RecordBatch, StringArray, TimestampMicrosecondArray};
+use arrow_array::RecordBatch;
 use bytes::Bytes;
 use futures::TryStreamExt;
 use iceberg::io::FileIO;
@@ -26,7 +27,6 @@ use lakekit_iceberg::stats::ParquetStats;
 use lakekit_iceberg::{Change, CommitOptions, DataFile, Datum, Entry, NoHooks, Status, Table, commit};
 use parquet::arrow::ArrowWriter;
 use parquet::file::metadata::ParquetMetaDataReader;
-use parquet::file::properties::WriterProperties;
 
 /// Microseconds at 2026-01-01T00:00:00Z.
 const T0: i64 = 1_767_225_600_000_000;
@@ -106,34 +106,67 @@ fn ice_schema() -> IceSchema {
         .unwrap()
 }
 
-/// Rows of one day: `n` readings from `day` days after `T0`, every seventh value NaN.
-fn batch(arrow: &arrow_schema::SchemaRef, day: i64, n: i64) -> RecordBatch {
-    let start = T0 + day * DAY_US;
-    let time =
-        TimestampMicrosecondArray::from_iter_values((0..n).map(|i| start + i * 1_000_000)).with_timezone("+00:00");
-    let device = StringArray::from_iter_values((0..n).map(|i| format!("d{}", i % 5)));
-    let value: Float64Array = (0..n)
-        .map(|i| {
-            if i % 7 == 0 {
-                Some(f64::NAN)
-            } else if i % 11 == 0 {
-                None
-            } else {
-                Some(f64::from(i32::try_from(i).unwrap()))
-            }
-        })
-        .collect();
-    RecordBatch::try_new(arrow.clone(), vec![Arc::new(time), Arc::new(device), Arc::new(value)]).unwrap()
+/// Rows of one day: `n` readings from `day` days after `T0`, every seventh value NaN and every
+/// eleventh null, as a batch of `$arrow` (arrow-rs's `arrow_array` crate of either major).
+macro_rules! day_batch {
+    ($arrow:ident, $schema:expr, $day:expr, $n:expr) => {{
+        use $arrow::{Float64Array, RecordBatch, StringArray, TimestampMicrosecondArray};
+        let (day, n): (i64, i64) = ($day, $n);
+        let start = T0 + day * DAY_US;
+        let time =
+            TimestampMicrosecondArray::from_iter_values((0..n).map(|i| start + i * 1_000_000)).with_timezone("+00:00");
+        let device = StringArray::from_iter_values((0..n).map(|i| format!("d{}", i % 5)));
+        let value: Float64Array = (0..n)
+            .map(|i| {
+                if i % 7 == 0 {
+                    Some(f64::NAN)
+                } else if i % 11 == 0 {
+                    None
+                } else {
+                    Some(f64::from(i32::try_from(i).unwrap()))
+                }
+            })
+            .collect();
+        RecordBatch::try_new($schema.clone(), vec![Arc::new(time), Arc::new(device), Arc::new(value)]).unwrap()
+    }};
 }
 
-fn nan_counts(batch: &RecordBatch) -> BTreeMap<i32, u64> {
-    let values = batch.column(2).as_any().downcast_ref::<Float64Array>().unwrap();
-    BTreeMap::from([(3, values.iter().filter(|v| v.is_some_and(f64::is_nan)).count() as u64)])
+/// The NaN count of `day_batch!`'s value column (field 3) for `n` rows.
+fn nan_counts(n: i64) -> BTreeMap<i32, u64> {
+    BTreeMap::from([(3, (0..n).filter(|i| i % 7 == 0).count() as u64)])
+}
+
+/// iceberg-rust's Arrow schema (Arrow 58) in lakekit's Arrow (59): the same names, nullability
+/// and field-id metadata, for the three column types the table has.
+fn ours(schema: &ice_arrow_schema::Schema) -> arrow_schema::SchemaRef {
+    use arrow_schema::{DataType, Field, TimeUnit};
+    let fields: Vec<Field> = schema
+        .fields()
+        .iter()
+        .map(|f| {
+            let data_type = match f.data_type() {
+                ice_arrow_schema::DataType::Timestamp(ice_arrow_schema::TimeUnit::Microsecond, tz) => {
+                    DataType::Timestamp(TimeUnit::Microsecond, tz.clone())
+                }
+                ice_arrow_schema::DataType::Utf8 => DataType::Utf8,
+                ice_arrow_schema::DataType::Float64 => DataType::Float64,
+                other => panic!("no Arrow 59 type for {other}"),
+            };
+            Field::new(f.name(), data_type, f.is_nullable()).with_metadata(f.metadata().clone())
+        })
+        .collect();
+    Arc::new(arrow_schema::Schema::new(fields))
 }
 
 /// Writes `batch` with iceberg-rust's Parquet writer; returns its data file.
-async fn write_theirs(table: &iceberg::table::Table, batch: &RecordBatch, name: &str, day: i32) -> IceDataFile {
-    let builder = ParquetWriterBuilder::new(WriterProperties::default(), table.metadata().current_schema().clone());
+async fn write_theirs(
+    table: &iceberg::table::Table,
+    batch: &ice_arrow_array::RecordBatch,
+    name: &str,
+    day: i32,
+) -> IceDataFile {
+    let properties = ice_parquet::file::properties::WriterProperties::default();
+    let builder = ParquetWriterBuilder::new(properties, table.metadata().current_schema().clone());
     let uri = format!("{}/data/{name}.parquet", table.metadata().location());
     let mut writer = builder.build(table.file_io().new_output(&uri).unwrap()).await.unwrap();
     writer.write(batch).await.unwrap();
@@ -142,12 +175,12 @@ async fn write_theirs(table: &iceberg::table::Table, batch: &RecordBatch, name: 
 }
 
 /// Writes `batch` with arrow-rs's Parquet writer; returns lakekit's data file.
-async fn write_ours(store: &IoStore, table: &Table, batch: &RecordBatch, name: &str, day: i32) -> DataFile {
+async fn write_ours(store: &IoStore, table: &Table, batch: &RecordBatch, rows: i64, name: &str, day: i32) -> DataFile {
     let mut bytes = vec![];
     let mut writer = ArrowWriter::try_new(&mut bytes, batch.schema(), None).unwrap();
     writer.write(batch).unwrap();
     let footer = writer.close().unwrap();
-    let stats = ParquetStats::new(&footer, bytes.len() as u64, nan_counts(batch));
+    let stats = ParquetStats::new(&footer, bytes.len() as u64, nan_counts(rows));
     let uri = format!("{}/data/{name}.parquet", table.location);
     store.put(&uri, bytes).await.unwrap();
     stats.data_file(uri, vec![Some(Datum::Date(day))])
@@ -230,10 +263,11 @@ async fn tables_round_trip_between_lakekit_and_iceberg_rust() {
     let io = table.file_io().clone();
     let store = IoStore { io: io.clone() };
     let (clock, random) = (TestClock::at_ms(T0 / 1000), SeededRandom::new(0));
-    let arrow = Arc::new(iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema()).unwrap());
+    let theirs_arrow = Arc::new(iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema()).unwrap());
+    let ours_arrow = ours(&theirs_arrow);
 
     // iceberg-rust appends; lakekit reads the file as iceberg-rust records it.
-    let first = batch(&arrow, 0, 5_000);
+    let first = day_batch!(ice_arrow_array, theirs_arrow, 0, 5_000);
     let theirs = write_theirs(&table, &first, "theirs-1", 20_454).await;
     let table = append_theirs(&catalog, &table, theirs.clone()).await;
     let (base, files) = live(&store, table.metadata_location().unwrap()).await;
@@ -244,11 +278,11 @@ async fn tables_round_trip_between_lakekit_and_iceberg_rust() {
     // lakekit computes the statistics iceberg-rust's writer recorded, from the file's footer.
     let bytes = io.new_input(theirs.file_path()).unwrap().read().await.unwrap();
     let footer = ParquetMetaDataReader::new().parse_and_finish(&bytes).unwrap();
-    let stats = ParquetStats::new(&footer, bytes.len() as u64, nan_counts(&first));
+    let stats = ParquetStats::new(&footer, bytes.len() as u64, nan_counts(5_000));
     assert_eq!(stats.data_file(theirs.file_path().into(), vec![Some(Datum::Date(20_454))]), as_ours(&theirs));
 
     // lakekit commits on top; iceberg-rust reads the new version and lakekit's manifests.
-    let ours = write_ours(&store, &base, &batch(&arrow, 1, 3_000), "ours-1", 20_455).await;
+    let ours = write_ours(&store, &base, &day_batch!(arrow_array, ours_arrow, 1, 3_000), 3_000, "ours-1", 20_455).await;
     let (committed, info) = commit(
         Services::new(&store, &clock, &random),
         base,
@@ -277,7 +311,8 @@ async fn tables_round_trip_between_lakekit_and_iceberg_rust() {
         committed.metadata_file.replace("v2.metadata.json", "00002-1d5e8c1a-0000-4000-8000-000000000000.metadata.json");
     store.put(&copy, committed.metadata.to_json().into_bytes()).await.unwrap();
     let registered = catalog.register_table(&ident, copy).await.unwrap();
-    let again = write_theirs(&registered, &batch(&arrow, 2, 1_000), "theirs-2", 20_456).await;
+    let again =
+        write_theirs(&registered, &day_batch!(ice_arrow_array, theirs_arrow, 2, 1_000), "theirs-2", 20_456).await;
     let registered = append_theirs(&catalog, &registered, again.clone()).await;
     let (_, files) = live(&store, registered.metadata_location().unwrap()).await;
     let seen: Vec<(&str, i64)> =

@@ -23,7 +23,7 @@ object_store = { version = "0.14", default-features = false }
 url = "2"
 thiserror = "2"
 serde_json = "1"
-apache-avro = { version = "0.22", default-features = false }
+apache-avro = { version = "0.23", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # Arrow and Parquet follow the major Timelake's engine uses (59). iceberg-rust's newest release is still on 58, so
 # the interop tests build both; they pass only files between the two.

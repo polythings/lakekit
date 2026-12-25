@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lakekit-core", "crates/lakekit-iceberg", "crates/lakekit"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -12,8 +12,8 @@ keywords = ["lakehouse", "iceberg", "wasm", "table-format"]
 categories = ["database-implementations", "wasm"]
 
 [workspace.dependencies]
-lakekit-core = { path = "crates/lakekit-core", version = "0.1.1" }
-lakekit-iceberg = { path = "crates/lakekit-iceberg", version = "0.1.1", default-features = false }
+lakekit-core = { path = "crates/lakekit-core", version = "0.1.2" }
+lakekit-iceberg = { path = "crates/lakekit-iceberg", version = "0.1.2", default-features = false }
 # loko provides the Store, Clock, and Random services.
 loko-store = "0.2.0"
 loko-clock = "0.2.0"

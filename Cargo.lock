@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "lakekit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lakekit-core",
  "lakekit-iceberg",
@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "lakekit-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "loko-clock",
  "loko-random",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "lakekit-iceberg"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "apache-avro 0.22.0",
  "arrow-array 58.4.2",

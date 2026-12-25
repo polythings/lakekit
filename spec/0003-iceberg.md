@@ -3,14 +3,14 @@ number: 3
 title: Apache Iceberg
 status: in-progress
 updated: 2026-12-25
-versions: [0.1.0, 0.1.1]
+versions: [0.1.0, 0.1.1, unreleased]
 related: [1, 2]
 issues: [1, 2, 3, 4, 5]
 ---
 
 # 3. Apache Iceberg
 
-**In progress** · updated 2026-12-25 · versions 0.1.0, 0.1.1 · milestone: [0.1](milestones/v0-1.md)
+**In progress** · updated 2026-12-25 · versions 0.1.0, 0.1.1, unreleased · milestone: [0.1](milestones/v0-1.md)
 
 ## Summary
 

@@ -2,15 +2,15 @@
 number: 3
 title: Apache Iceberg
 status: in-progress
-updated: 2026-12-01
-versions: [0.1.0, 0.1.1]
+updated: 2026-12-25
+versions: [0.1.0, 0.1.1, unreleased]
 related: [1, 2]
 issues: [1, 2, 3, 4, 5]
 ---
 
 # 3. Apache Iceberg
 
-**In progress** · updated 2026-12-01 · versions 0.1.0, 0.1.1 · milestone: [0.1](milestones/v0-1.md)
+**In progress** · updated 2026-12-25 · versions 0.1.0, 0.1.1, unreleased · milestone: [0.1](milestones/v0-1.md)
 
 ## Summary
 
@@ -40,7 +40,9 @@ shared writer, made general.
   as 0, as in iceberg-rust and Java (`inherit_sequence`). Format v1's `*_data_files_count` names are read.
 - **Tables** (`Table`): the newest `v<N>.metadata.json` by listing, or `version-hint.text` where nothing is listed;
   any metadata file a catalog names (`from_metadata_file`); manifests and live files.
-- **Writing (feature `write`):** format v2 data manifests and manifest lists in the layout iceberg-rust writes, and
+- **Writing (feature `write`):** format v2 data manifests and manifest lists in the layout iceberg-rust writes, with
+  a header of our own: `apache-avro` leaves out the attributes of a schema that Avro itself doesn't define, such as
+  the mark of Iceberg's maps, and the codec of a file without compression. And
   metadata updates (`with_snapshot`, `without_snapshots`) made as iceberg-rust's builder makes them, with the metadata
   log trimmed to `write.metadata.previous-versions-max`; the current snapshot can't be removed. Partition values of
   type uuid, fixed, and decimal are refused for now.
@@ -90,3 +92,5 @@ files, and catalogs (REST). Each has an issue.
 - 2026-10-22: released in 0.1.0.
 - 2026-12-01: 0.1.1 moves to Arrow and Parquet 59, and only added entries inherit their manifest's sequence
   numbers.
+- 2026-12-25: complete headers for manifests and manifest lists. PyIceberg and DuckDB couldn't read those of 0.1.0 and
+  0.1.1 ([Timelake #540](https://github.com/polythings/timelake/issues/540)). `apache-avro` 0.23 leaves out the same.

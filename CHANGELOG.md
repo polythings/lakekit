@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- Manifests and manifest lists have a complete header. `"logicalType": "map"` was missing on the maps in a manifest's
+  schema, which Iceberg's specification asks for, and `avro.codec`, which PyIceberg 0.12.0 needs. PyIceberg could read
+  neither of the two files, and DuckDB 2.0.1 no manifest.
+
 ## 0.1.1 (2026-12-01)
 
 ### Changed

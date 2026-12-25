@@ -34,7 +34,7 @@ lakekit's design, laid out like Timelake's and frost's. Start here, people and a
 |---:|---|---|---|
 | 1 | [Store, Clock, and Random](0001-store-clock-random.md) | Done | 2026-10-21 |
 | 2 | [One crate per format](0002-formats.md) | In progress | 2026-10-21 |
-| 3 | [Apache Iceberg](0003-iceberg.md) | In progress | 2026-10-20 |
+| 3 | [Apache Iceberg](0003-iceberg.md) | In progress | 2026-12-25 |
 | 4 | [Store adapters](0004-store-adapters.md) | Done | 2026-10-21 |
 
 ## Milestones

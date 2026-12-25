@@ -410,11 +410,11 @@ mod write {
     use std::fmt::Write as _;
     use std::sync::Arc;
 
+    use apache_avro::Schema as AvroSchema;
     use apache_avro::types::Value;
-    use apache_avro::{Codec, Schema as AvroSchema, Writer};
 
     use super::{Content, DataFile, FieldSummary, ManifestContent, ManifestFile, Status, UNASSIGNED};
-    use crate::avro::{error, null, some};
+    use crate::avro::{error, null, some, writer};
     use crate::datum::Datum;
     use crate::partition::PartitionFieldType;
     use crate::types::PrimitiveType;
@@ -519,8 +519,8 @@ mod write {
         })
     }
 
-    /// The Avro schema of manifest entries for a table partitioned as `partition`.
-    fn manifest_schema(partition: &[PartitionFieldType]) -> Result<AvroSchema> {
+    /// The Avro schema of manifest entries for a table partitioned as `partition`, as JSON.
+    fn manifest_schema(partition: &[PartitionFieldType]) -> Result<String> {
         let partition_fields = partition
             .iter()
             .map(|p| {
@@ -538,7 +538,7 @@ mod write {
                 r#"{{"name": "{name}", "type": ["null", {{"type": "array", "items": {{"type": "record", "name": "k{key}_v{value}", "fields": [{{"name": "key", "type": "int", "field-id": {key}}}, {{"name": "value", "type": "{ty}", "field-id": {value}}}]}}, "logicalType": "map"}}], "default": null"#
             )
         };
-        let json = format!(
+        Ok(format!(
             r#"{{"type": "record", "name": "manifest_entry", "fields": [
                 {{"name": "status", "type": "int", "field-id": 0}},
                 {{"name": "snapshot_id", "type": ["null", "long"], "default": null, "field-id": 1}},
@@ -573,8 +573,7 @@ mod write {
             map("nan_value_counts", 138, 139, "long"),
             map("lower_bounds", 126, 127, "bytes"),
             map("upper_bounds", 129, 130, "bytes"),
-        );
-        AvroSchema::parse_str(&json).map_err(error)
+        ))
     }
 
     const MANIFEST_LIST_SCHEMA: &str = r#"{"type": "record", "name": "manifest_file", "fields": [
@@ -632,18 +631,17 @@ mod write {
     /// be inherited from the manifest list (`None` in `sequence_number` means the commit's own);
     /// existing and deleted entries keep theirs.
     pub fn write_manifest(ctx: &ManifestContext<'_>, entries: &[ManifestWrite]) -> Result<Vec<u8>> {
-        let schema = manifest_schema(ctx.partition_type)?;
-        let mut w = Writer::with_codec(&schema, vec![], Codec::Null).map_err(error)?;
-        for (k, v) in [
+        let json = manifest_schema(ctx.partition_type)?;
+        let schema = AvroSchema::parse_str(&json).map_err(error)?;
+        let metadata = [
             ("schema", ctx.schema_json.to_string()),
             ("schema-id", ctx.schema_id.to_string()),
             ("partition-spec", ctx.spec_fields_json.to_string()),
             ("partition-spec-id", ctx.spec_id.to_string()),
             ("format-version", "2".to_string()),
             ("content", "data".to_string()),
-        ] {
-            w.add_user_metadata(k.to_string(), v).map_err(error)?;
-        }
+        ];
+        let mut w = writer(&json, &schema, metadata)?;
         for e in entries {
             let f = &e.file;
             if f.content != Content::Data {
@@ -715,16 +713,14 @@ mod write {
         sequence_number: i64,
     ) -> Result<Vec<u8>> {
         let schema = AvroSchema::parse_str(MANIFEST_LIST_SCHEMA).map_err(error)?;
-        let mut w = Writer::with_codec(&schema, vec![], Codec::Null).map_err(error)?;
         let parent = parent.map_or_else(|| "null".into(), |p| p.to_string());
-        for (k, v) in [
+        let metadata = [
             ("snapshot-id", snapshot_id.to_string()),
             ("parent-snapshot-id", parent),
             ("sequence-number", sequence_number.to_string()),
             ("format-version", "2".to_string()),
-        ] {
-            w.add_user_metadata(k.to_string(), v).map_err(error)?;
-        }
+        ];
+        let mut w = writer(MANIFEST_LIST_SCHEMA, &schema, metadata)?;
         for m in manifests {
             let assign = |v: i64| if v == UNASSIGNED { sequence_number } else { v };
             let partitions = opt(m.partitions.as_ref(), |fields| {
@@ -834,6 +830,9 @@ mod write {
 
 #[cfg(all(test, feature = "write"))]
 mod tests {
+    use apache_avro::Schema;
+    use apache_avro::reader::datum::GenericDatumReader;
+
     use super::*;
 
     fn file(path: &str, day: Option<i32>, device: &str) -> Arc<DataFile> {
@@ -912,6 +911,105 @@ mod tests {
         assert_eq!((read[1].sequence_number, read[1].snapshot_id, read[1].status), (2, 3, Status::Existing));
         assert_eq!(read[0].file, entries[0].file);
         assert_eq!(read[1].file, entries[1].file);
+    }
+
+    /// The metadata in the header of an Avro file, as it is there: a reader gives only what it knows.
+    fn header(file: &[u8]) -> BTreeMap<String, String> {
+        let mut rest = file.strip_prefix(b"Obj\x01").expect("an Avro file");
+        let schema = Schema::map(Schema::Bytes).build();
+        let entries = GenericDatumReader::builder(&schema).build().and_then(|header| header.read_value(&mut rest));
+        let Ok(Value::Map(entries)) = entries else { panic!("a header with {entries:?}") };
+        let text = |value| if let Value::Bytes(text) = value { text } else { panic!("{value:?} in a header") };
+        entries.into_iter().map(|(key, value)| (key, String::from_utf8(text(value)).expect("text"))).collect()
+    }
+
+    /// Whether every field, list, map, and time in an Avro schema says what Iceberg asks for
+    /// (<https://iceberg.apache.org/spec/#avro>). `at` is where it is.
+    fn check_schema(schema: &Json, at: &str) {
+        if let Some(union) = schema.as_array() {
+            return union.iter().for_each(|branch| check_schema(branch, at));
+        }
+        let says = |key: &str| !schema[key].is_null();
+        match schema["type"].as_str() {
+            Some("record") => {
+                for field in schema["fields"].as_array().expect("a record has fields") {
+                    let at = format!("{at}.{}", field["name"].as_str().expect("a field has a name"));
+                    assert!(field["field-id"].is_i64(), "{at} has no field-id");
+                    check_schema(&field["type"], &at);
+                }
+            }
+            Some("array") if schema["items"]["fields"][0]["name"] == "key" => {
+                assert_eq!(schema["logicalType"], "map", "{at} isn't marked as a map");
+                check_schema(&schema["items"], at);
+            }
+            Some("array") => {
+                assert!(schema["element-id"].is_i64(), "{at} has no element-id");
+                check_schema(&schema["items"], at);
+            }
+            Some("long") if says("logicalType") && schema["logicalType"] != "time-micros" => {
+                assert!(schema["adjust-to-utc"].is_boolean(), "{at} doesn't say if it is in UTC");
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn headers_have_what_iceberg_asks_for() {
+        let of = |field_id, name: &str, ty| PartitionFieldType { field_id, name: name.into(), ty };
+        let types = vec![
+            of(1000, "day", PrimitiveType::Date),
+            of(1001, "at", PrimitiveType::Timestamptz),
+            of(1002, "local", PrimitiveType::Timestamp),
+        ];
+        let ctx = ManifestContext {
+            schema_json: r#"{"type":"struct","schema-id":4,"fields":[]}"#,
+            schema_id: 4,
+            spec_fields_json: "[]",
+            spec_id: 2,
+            partition_type: &types,
+        };
+        let partition = vec![Some(Datum::Date(1)), Some(Datum::Timestamptz(2)), Some(Datum::Timestamp(3))];
+        let entry = ManifestWrite {
+            status: Status::Added,
+            snapshot_id: Some(7),
+            sequence_number: None,
+            file_sequence_number: None,
+            file: Arc::new(DataFile { path: "a".into(), partition, ..DataFile::default() }),
+        };
+        for entries in [&[][..], &[entry]] {
+            let bytes = write_manifest(&ctx, entries).unwrap();
+            let mut said = header(&bytes);
+            let schema: Json = serde_json::from_str(&said.remove("avro.schema").unwrap()).unwrap();
+            check_schema(&schema, "manifest");
+            let utc = |i: usize| {
+                schema["fields"][4]["type"]["fields"][3]["type"]["fields"][i]["type"][1]["adjust-to-utc"].clone()
+            };
+            assert_eq!((utc(1), utc(2)), (true.into(), false.into()));
+            let expected = [
+                ("avro.codec", "null"),
+                ("content", "data"),
+                ("format-version", "2"),
+                ("partition-spec", "[]"),
+                ("partition-spec-id", "2"),
+                ("schema", ctx.schema_json),
+                ("schema-id", "4"),
+            ];
+            assert_eq!(said, expected.map(|(k, v)| (k.to_string(), v.to_string())).into());
+
+            let list = manifest_file("m.avro", &bytes, 2, 7, entries, &types);
+            assert_eq!(read_manifest(&list, &bytes).unwrap().len(), entries.len());
+            let list = write_manifest_list(&[list], 7, None, 5).unwrap();
+            let mut said = header(&list);
+            check_schema(&serde_json::from_str(&said.remove("avro.schema").unwrap()).unwrap(), "manifest list");
+            let expected = [
+                ("avro.codec", "null"),
+                ("format-version", "2"),
+                ("parent-snapshot-id", "null"),
+                ("sequence-number", "5"),
+                ("snapshot-id", "7"),
+            ];
+            assert_eq!(said, expected.map(|(k, v)| (k.to_string(), v.to_string())).into());
+        }
     }
 
     #[test]
